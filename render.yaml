@@ -1,0 +1,27 @@
+# Render Blueprint for PCraft AI (backend only).
+# The React client is deployed separately on Vercel (see README.md).
+services:
+  - type: web
+    name: pcraft-ai-server
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      # Secrets: set these in the Render dashboard (never commit real values).
+      - key: GEMINI_API_KEY
+        sync: false
+      # Your Vercel URL, e.g. https://pcraft-ai.vercel.app (no trailing slash).
+      - key: CLIENT_URL
+        sync: false
+      # Model names (override here if Google renames or retires a model).
+      - key: PRIMARY_MODEL
+        value: gemini-4-hydrogen
+      - key: FALLBACK_MODEL
+        value: gemini-3.5-flash-lite
+      # PORT is injected automatically by Render; do not set it.
