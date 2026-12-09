@@ -169,18 +169,34 @@ async function callGemini(model, prompt, schema, systemInstruction) {
   }
 }
 
-/** Tries the primary model, then falls back if rate-limited / unavailable. */
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Retries a model a few times with a short backoff when Google is busy (503) or rate-limiting (429). */
+async function callWithRetry(model, prompt, schema, systemInstruction, label, attempts = 2) {
+  for (let i = 1; i <= attempts; i++) {
+    try {
+      return await callGemini(model, prompt, schema, systemInstruction);
+    } catch (err) {
+      if (!isRateLimited(err) || i === attempts) throw err;
+      const wait = 1500 * i;
+      console.warn(`[${label}] ${model} attempt ${i} failed (${err?.status ?? "n/a"}). Retrying in ${wait}ms`);
+      await sleep(wait);
+    }
+  }
+}
+
+/** Tries the primary model (with retries), then falls back if rate-limited / unavailable. */
 async function generateStructured({ prompt, schema, systemInstruction, label }) {
   try {
     console.log(`[${label}] Calling primary model: ${PRIMARY_MODEL}`);
-    return await callGemini(PRIMARY_MODEL, prompt, schema, systemInstruction);
+    return await callWithRetry(PRIMARY_MODEL, prompt, schema, systemInstruction, label);
   } catch (err) {
     if (isRateLimited(err) || isModelUnavailable(err)) {
       console.warn(
         `[${label}] Primary model failed (${err?.status ?? "n/a"}: ${String(err?.message).slice(0, 120)}). ` +
           `Falling back to ${FALLBACK_MODEL}`
       );
-      return await callGemini(FALLBACK_MODEL, prompt, schema, systemInstruction);
+      return await callWithRetry(FALLBACK_MODEL, prompt, schema, systemInstruction, label);
     }
     throw err;
   }
@@ -191,6 +207,9 @@ function mapAiError(err) {
   // Log the real cause server-side so wrong keys / model names are easy to diagnose
   console.error(`[ai-error] status=${err?.status ?? "n/a"} name=${err?.name} message=${String(err?.message).slice(0, 300)}`);
   if (err instanceof SyntaxError) return new HttpError(502, "AI returned malformed JSON. Please try again.");
+  if (err?.status === 503 || /UNAVAILABLE|overloaded|high demand/i.test(String(err?.message))) {
+    return new HttpError(503, "Google's AI is busy right now. Please wait a few seconds and try again.");
+  }
   if (isRateLimited(err)) return new HttpError(429, "AI service is rate-limited. Please retry shortly.");
   if (err?.status === 401 || err?.status === 403 || /API key|API_KEY_INVALID|PERMISSION_DENIED/i.test(String(err?.message))) {
     return new HttpError(500, "AI service authentication failed. Check GEMINI_API_KEY on the server.");
