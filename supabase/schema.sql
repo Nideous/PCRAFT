@@ -24,3 +24,8 @@ create policy "Users can insert own builds"
 create policy "Users can delete own builds"
   on public.saved_builds for delete
   using (auth.uid() = user_id);
+
+
+-- Allow logged-in users to use the table (RLS policies above limit them to their own rows)
+grant usage on schema public to authenticated;
+grant select, insert, delete on public.saved_builds to authenticated;
