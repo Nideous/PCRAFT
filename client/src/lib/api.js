@@ -4,7 +4,7 @@ export const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
  * POST JSON to the PCraft backend. Throws an Error with a human-readable
  * message (the server's `error` field when available).
  */
-export async function postJson(path, body, { timeoutMs = 60000 } = {}) {
+export async function postJson(path, body, { timeoutMs = 90000 } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
