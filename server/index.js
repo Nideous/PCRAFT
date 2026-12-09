@@ -143,6 +143,16 @@ function isRateLimited(err) {
   );
 }
 
+const CALL_TIMEOUT_MS = 25000; // fail fast so we can fall back well before the browser gives up
+
+function isTimeout(err) {
+  return (
+    err?.name === "TimeoutError" ||
+    err?.name === "AbortError" ||
+    /timed out|timeout|aborted/i.test(String(err?.message ?? ""))
+  );
+}
+
 function isModelUnavailable(err) {
   const status = err?.status ?? err?.code;
   return status === 404 || /not found|is not supported/i.test(String(err?.message ?? ""));
@@ -157,6 +167,8 @@ async function callGemini(model, prompt, schema, systemInstruction) {
       responseMimeType: "application/json",
       responseSchema: schema,
       temperature: 0.4,
+      httpOptions: { timeout: CALL_TIMEOUT_MS },
+      abortSignal: AbortSignal.timeout(CALL_TIMEOUT_MS),
     },
   });
   const text = response.text;
@@ -177,7 +189,7 @@ async function callWithRetry(model, prompt, schema, systemInstruction, label, at
     try {
       return await callGemini(model, prompt, schema, systemInstruction);
     } catch (err) {
-      if (!isRateLimited(err) || i === attempts) throw err;
+      if (!(isRateLimited(err) || isTimeout(err)) || i === attempts) throw err;
       const wait = 1500 * i;
       console.warn(`[${label}] ${model} attempt ${i} failed (${err?.status ?? "n/a"}). Retrying in ${wait}ms`);
       await sleep(wait);
@@ -189,14 +201,14 @@ async function callWithRetry(model, prompt, schema, systemInstruction, label, at
 async function generateStructured({ prompt, schema, systemInstruction, label }) {
   try {
     console.log(`[${label}] Calling primary model: ${PRIMARY_MODEL}`);
-    return await callWithRetry(PRIMARY_MODEL, prompt, schema, systemInstruction, label);
+    return await callWithRetry(PRIMARY_MODEL, prompt, schema, systemInstruction, label, 1);
   } catch (err) {
-    if (isRateLimited(err) || isModelUnavailable(err)) {
+    if (isRateLimited(err) || isModelUnavailable(err) || isTimeout(err)) {
       console.warn(
         `[${label}] Primary model failed (${err?.status ?? "n/a"}: ${String(err?.message).slice(0, 120)}). ` +
           `Falling back to ${FALLBACK_MODEL}`
       );
-      return await callWithRetry(FALLBACK_MODEL, prompt, schema, systemInstruction, label);
+      return await callWithRetry(FALLBACK_MODEL, prompt, schema, systemInstruction, label, 2);
     }
     throw err;
   }
@@ -207,6 +219,9 @@ function mapAiError(err) {
   // Log the real cause server-side so wrong keys / model names are easy to diagnose
   console.error(`[ai-error] status=${err?.status ?? "n/a"} name=${err?.name} message=${String(err?.message).slice(0, 300)}`);
   if (err instanceof SyntaxError) return new HttpError(502, "AI returned malformed JSON. Please try again.");
+  if (isTimeout(err)) {
+    return new HttpError(504, "The AI took too long to answer. Please try again.");
+  }
   if (err?.status === 503 || /UNAVAILABLE|overloaded|high demand/i.test(String(err?.message))) {
     return new HttpError(503, "Google's AI is busy right now. Please wait a few seconds and try again.");
   }
