@@ -2,6 +2,16 @@ import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import { GoogleGenAI, Type } from "@google/genai";
+import {
+  getCatalog,
+  catalogForPrompt,
+  factsForPrompt,
+  matchPart,
+  matchParts,
+  normalizeCategory,
+  runRules,
+  enrichBuild,
+} from "./catalog.js";
 
 // ---------------------------------------------------------------------------
 // Config
@@ -253,6 +263,18 @@ app.get("/api/health", (_req, res) => {
   res.json({ status: "ok" });
 });
 
+// Parts dataset (read-only), handy for demos: /api/components?category=GPU
+app.get("/api/components", async (req, res, next) => {
+  try {
+    const catalog = await getCatalog();
+    const category = req.query.category ? normalizeCategory(String(req.query.category)) : null;
+    const components = category ? catalog.items.filter((i) => i.category === category) : catalog.items;
+    res.json({ source: catalog.source, count: components.length, components });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // 2. Generate build
 app.post("/api/generate-build", async (req, res, next) => {
   try {
@@ -268,16 +290,23 @@ app.post("/api/generate-build", async (req, res, next) => {
       throw new HttpError(400, "`preferences` must be a string or object.");
     }
 
+    const catalog = await getCatalog();
+
     const prompt =
-      `Design a complete PC build.\n` +
+      `Design a complete PC build using ONLY parts from the catalog below.\n` +
       `Budget: ${budgetNum} ${currency}\n` +
       `Primary use case: ${useCase}\n` +
       `Preferences: ${preferences ? toText(preferences) : "none"}\n\n` +
       `Rules:\n` +
       `- Return exactly 7 components: CPU, GPU, Motherboard, RAM, Storage, PSU, Case (one each).\n` +
-      `- All prices in ${currency}; total should not exceed the budget.\n` +
-      `- Ensure socket, memory type, PSU headroom, and case clearance are compatible.\n` +
-      `- Set compatibility_status to "Warning" only if there is a real concern, and list it.`;
+      `- Choose every part from the catalog and copy its name EXACTLY as written (the text before the first "|").\n` +
+      `- Catalog prices are in PHP. The total of your parts must not exceed the budget.\n` +
+      `- CPU socket must equal the motherboard socket. RAM type must match the motherboard and be supported by the CPU.\n` +
+      `- PSU wattage must be at least 1.25 x (CPU TDP + GPU TDP + 100W).\n` +
+      `- The case must fit the motherboard form factor and the GPU length.\n` +
+      `- Follow the stated preferences (for example Wi-Fi, NVIDIA GPU, white, compact) whenever the catalog allows.\n` +
+      `- Set compatibility_status to "Warning" only if there is a real concern, and list it.\n\n` +
+      `PARTS CATALOG:\n${catalogForPrompt(catalog.items)}`;
 
     const build = await generateStructured({
       prompt,
@@ -294,8 +323,9 @@ app.post("/api/generate-build", async (req, res, next) => {
       throw new HttpError(502, `AI build was incomplete (missing: ${missing.join(", ") || "n/a"}). Please retry.`);
     }
 
-    // Keep total consistent with the parts list
-    build.total_estimated_price = Math.round(comps.reduce((s, c) => s + (Number(c.estimated_price) || 0), 0) * 100) / 100;
+    // Check every part against the dataset: real prices/specs + rule-based compatibility
+    enrichBuild(build, catalog.items);
+    build.dataset_source = catalog.source;
 
     console.log(`[generate-build] OK: "${build.build_name}" (${build.total_estimated_price} ${currency})`);
     res.json(build);
@@ -314,14 +344,26 @@ app.post("/api/analyze-parts", async (req, res, next) => {
       throw new HttpError(400, "`parts` must be a non-empty object or array of selected PC parts.");
     }
 
+    const catalog = await getCatalog();
+    const { matched, unmatched } = matchParts(parts, catalog.items);
+    const rules = runRules(matched);
+
     const prompt =
       `Analyze this PC parts selection:\n${toText(parts)}\n\n` +
+      (Object.keys(matched).length
+        ? `Verified specs from our parts dataset (treat these as facts):\n${factsForPrompt(matched)}\n\n`
+        : "") +
+      (rules.warnings.length
+        ? `Our rules engine already found these issues. Do NOT repeat them in compatibility_warnings; ` +
+          `use them to write specific fix recommendations:\n- ${rules.warnings.join("\n- ")}\n\n`
+        : "") +
       `Check and report on:\n` +
       `1. CPU/motherboard socket compatibility (AM4, AM5, LGA1700, LGA1851).\n` +
       `2. DDR4 vs DDR5 compatibility between RAM, motherboard and CPU.\n` +
       `3. PSU wattage headroom (recommend ~20-30% above estimated peak draw).\n` +
       `4. Case form-factor clearance (motherboard size, GPU length, cooler height if given).\n` +
       `5. CPU-GPU bottleneck percentage (include a numeric estimate in bottleneck_analysis).\n` +
+      `Issues already listed above must not be repeated; put only ADDITIONAL concerns in compatibility_warnings. ` +
       `If parts are missing, analyze what is provided and note the gaps in recommendations. ` +
       `Set compatibility_status to "Warning" if any issue exists, otherwise "Compatible".`;
 
@@ -331,6 +373,15 @@ app.post("/api/analyze-parts", async (req, res, next) => {
       systemInstruction: SYSTEM_BASE,
       label: "analyze-parts",
     });
+
+    // Merge rule-based findings (dataset facts) with the AI's additional notes
+    result.compatibility_warnings = [...rules.warnings, ...(result.compatibility_warnings || [])];
+    if (rules.warnings.length > 0) result.compatibility_status = "Warning";
+    if (rules.power_estimate_watts) result.power_estimate_watts = rules.power_estimate_watts;
+    result.dataset_matched = Object.keys(matched);
+    result.dataset_unmatched = unmatched;
+    result.rules_checks_run = rules.checks_run;
+    result.dataset_source = catalog.source;
 
     console.log(`[analyze-parts] OK: ${result.compatibility_status}, ~${result.power_estimate_watts}W`);
     res.json(result);
@@ -356,13 +407,18 @@ app.post("/api/upgrade-advice", async (req, res, next) => {
     }
     if (!isNonEmptyString(goal)) throw new HttpError(400, "`goal` is required (e.g. 'higher FPS at 1440p').");
 
+    const catalog = await getCatalog();
+
     const prompt =
       `Recommend the single best upgrade for this PC.\n` +
       `Current specs:\n${toText(currentSpecs)}\n` +
       `Upgrade budget: ${budgetNum} ${currency} (all prices in ${currency})\n` +
       `Goal: ${goal}\n\n` +
       `The recommended upgrade must be compatible with the current system (socket, RAM type, PSU capacity, case) ` +
-      `and fit within the budget. Explain the expected gain, note any bottlenecks, and give one alternative.`;
+      `and fit within the budget. Explain the expected gain, note any bottlenecks, and give one alternative.\n` +
+      `Prefer parts from the catalog below, copy the name EXACTLY, and use the catalog price (PHP). ` +
+      `Only recommend something outside the catalog if nothing in it fits.\n\n` +
+      `PARTS CATALOG:\n${catalogForPrompt(catalog.items, ["CPU", "GPU", "RAM", "Storage", "PSU"])}`;
 
     const result = await generateStructured({
       prompt,
@@ -370,6 +426,18 @@ app.post("/api/upgrade-advice", async (req, res, next) => {
       systemInstruction: SYSTEM_BASE,
       label: "upgrade-advice",
     });
+
+    // Use dataset price/specs when the recommended part is in the dataset
+    const rec = result.recommended_upgrade;
+    const hit = rec && (matchPart(rec.model_name, rec.category, catalog.items) || matchPart(rec.model_name, null, catalog.items));
+    if (hit) {
+      rec.category = hit.category;
+      rec.model_name = hit.name;
+      rec.estimated_price = hit.price_php;
+      rec.source = "dataset";
+    } else if (rec) {
+      rec.source = "ai_estimate";
+    }
 
     console.log(`[upgrade-advice] OK: ${result?.recommended_upgrade?.model_name}`);
     res.json(result);

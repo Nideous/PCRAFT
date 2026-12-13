@@ -1,8 +1,8 @@
 # PCraft AI: Intelligent PC Build Advisor & Compatibility Analyzer
 
 > Final project submission for **Applications Development and Emerging Technologies**
-> **Team Members: Nideous Gonzaga, James Lucero · Section: BSIT 3B · **Instructor: Ms Nars
-> **Live app: https://pcraft-sable.vercel.app/ · **API:** `[https://your-server.onrender.com/api/health]`
+> **Team:** `[Team / Member names]` · **Section:** `[Section]` · **Instructor:** `[Instructor name]`
+> **Live app:** `[https://your-app.vercel.app]` · **API:** `[https://your-server.onrender.com/api/health]`
 
 ---
 
@@ -16,9 +16,10 @@ Building a PC is confusing: sockets, DDR4 vs DDR5, PSU wattage, case clearance, 
 | **Compatibility & Bottleneck Checker** | Checks user-chosen parts for socket match (AM4 / AM5 / LGA1700 / LGA1851), DDR4 vs DDR5, PSU headroom, case clearance and CPU-GPU bottleneck %, with an estimated-wattage gauge and fix suggestions. |
 | **Upgrade Advisor** | Given current specs, an upgrade budget and a goal, recommends the single best upgrade, the expected gain, PSU/compatibility notes and a budget alternative. |
 | **Saved Builds** | Saves builds to Supabase (logged-in) or `localStorage` (Guest Mode). Includes a full-parts view, delete, and a side-by-side **Compare 2 Builds** view. |
+| **Parts Dataset + Rules Engine** | A dataset of 76 real PC parts (specs, TDP, sizes, PHP reference prices) stored in Supabase. The AI chooses parts from it, and our code verifies sockets, DDR type, PSU headroom and case fit. |
 | **Auth + Guest Demo Mode** | Supabase email/password login, plus **Continue as Guest** so every feature can be tested with no signup. |
 
-> **Note:** all prices and performance figures are AI-generated *estimates*, not live store prices.
+> **Note:** dataset prices are approximate PHP reference prices for demo purposes, not live store prices. Performance (FPS) and bottleneck figures are AI estimates.
 
 ---
 
@@ -51,6 +52,23 @@ flowchart LR
 2. Server validates, then calls Gemini with `responseMimeType: "application/json"` and a strict `responseSchema`.
 3. On a 429/503/quota error (or an unavailable model), the server retries with the fallback model.
 4. Server verifies that exactly 7 required categories are present and recomputes `total_estimated_price` from the parts.
+
+---
+
+## 2.1 Parts Dataset & Rules Engine
+
+PCraft AI does not train its own model. It combines a pretrained generative model (Gemini) with **our own parts dataset** and **rule-based verification**, so the AI's output is grounded in data.
+
+**The dataset** (`supabase/components.sql`, mirrored in `server/data/components.json`) contains **76 parts**: 17 CPUs, 12 GPUs, 20 motherboards, 4 RAM kits, 6 storage drives, 8 PSUs and 9 cases. Each row stores facts such as socket, memory type (DDR4/DDR5), TDP or wattage, motherboard form factor, GPU length, case clearance and a PHP reference price.
+
+**How it is used**
+1. The server loads the dataset from the Supabase `components` table (falling back to the bundled JSON file if Supabase is unreachable) and caches it for 10 minutes.
+2. **Build Generator:** the dataset is sent to Gemini with the instruction to choose parts only from it. After the AI answers, the server matches every part back to the dataset and replaces the AI's price and specs with the dataset values. The total is recalculated from those prices.
+3. **Rules engine (plain code, not AI):** checks CPU socket vs motherboard socket, DDR4/DDR5 across CPU, board and RAM, PSU wattage vs estimated draw (CPU TDP + GPU TDP + 100W, with 25% headroom), case support for the motherboard form factor, and GPU length vs case clearance. Any problem is added to the warnings and forces the status to "Warning".
+4. **Compatibility Checker:** typed part names are matched to the dataset, verified by the rules engine, and the AI then adds the bottleneck estimate and fix suggestions.
+5. **Upgrade Advisor:** the AI is told to prefer dataset parts and use their prices.
+
+Parts that are not in the dataset are still accepted, but are marked as AI estimates. Dataset prices and case clearances are approximate and should be refreshed from store listings.
 
 ---
 
@@ -98,11 +116,14 @@ pcraft-ai/
 ├── render.yaml                  # Render blueprint (server)
 ├── .gitignore
 ├── supabase/
-│   └── schema.sql               # saved_builds table + RLS policies
+│   ├── schema.sql               # saved_builds table + RLS policies
+│   └── components.sql           # parts dataset table (76 parts) + public read policy
 ├── server/
 │   ├── package.json
 │   ├── .env.example
-│   └── index.js                 # Express API + Gemini integration
+│   ├── index.js                 # Express API + Gemini integration
+│   ├── catalog.js               # dataset loader, part matcher, rules engine
+│   └── data/components.json     # bundled copy of the parts dataset (fallback)
 └── client/
     ├── package.json
     ├── vercel.json              # SPA rewrite rules
@@ -125,6 +146,7 @@ Base URL: `http://localhost:5000` (local) or your Render URL.
 | Method | Endpoint | Body | Returns |
 | --- | --- | --- | --- |
 | GET | `/api/health` | none | `{ "status": "ok" }` |
+| GET | `/api/components?category=GPU` | none | `{ source, count, components[] }` (the parts dataset; category is optional) |
 | POST | `/api/generate-build` | `{ budget, currency, useCase, preferences }` | `{ build_name, total_estimated_price, components[7], compatibility_status, compatibility_warnings[], bottleneck_analysis, estimated_performance }` |
 | POST | `/api/analyze-parts` | `{ parts }` (object or array) | `{ compatibility_status, compatibility_warnings[], bottleneck_analysis, power_estimate_watts, recommendations[] }` |
 | POST | `/api/upgrade-advice` | `{ currentSpecs, upgradeBudget, goal, currency? }` | `{ recommended_upgrade: { category, model_name, estimated_price }, expected_gain, bottleneck_notes, alternative_option }` |
@@ -178,6 +200,8 @@ cp client/.env.example client/.env
 | `CLIENT_URL` | `http://localhost:5173` | Allowed CORS origin (the client URL) |
 | `PRIMARY_MODEL` | `gemini-4-hydrogen` | *(optional)* override the primary model |
 | `FALLBACK_MODEL` | `gemini-3.5-flash-lite` | *(optional)* override the fallback model |
+| `SUPABASE_URL` | `https://xxxx.supabase.co` | *(optional)* lets the server read the parts dataset from Supabase |
+| `SUPABASE_ANON_KEY` | `your_supabase_anon_key` | *(optional)* public key used only to read the `components` table |
 
 **`client/.env`**
 
@@ -191,7 +215,7 @@ cp client/.env.example client/.env
 
 ### 3. (Optional) Create the database table
 
-In the Supabase dashboard, open **SQL Editor** and run the contents of [`supabase/schema.sql`](supabase/schema.sql). This creates `saved_builds` with Row Level Security so each user only sees their own builds.
+In the Supabase dashboard, open **SQL Editor** and run the contents of [`supabase/schema.sql`](supabase/schema.sql). This creates `saved_builds` with Row Level Security so each user only sees their own builds. Then run [`supabase/components.sql`](supabase/components.sql) to create and fill the parts dataset table (`components`). Without it, the server uses the bundled `server/data/components.json`.
 
 ### 4. Run both apps
 
@@ -256,6 +280,12 @@ Open `http://localhost:5173`. The footer shows **API: online** when the backend 
 2. If email confirmation is enabled in Supabase, confirm via the email link, then log in.
 3. Builds saved while logged in persist in the `saved_builds` table and appear on any device after login.
 
+### F. Parts Dataset & Rules Engine
+1. Open `https://<your-server>/api/components` (or `http://localhost:5000/api/components`). You should see all 76 parts as JSON, with `"source": "supabase"` if the server reads from Supabase. Add `?category=GPU` to filter.
+2. In Supabase, open **Table Editor → components** to show the same data as a table.
+3. In **AI Build Generator**, generate a build. Every part name should come from the dataset, and each price matches the dataset price.
+4. In **Compatibility Checker**, load the sample mismatched build and analyze it. The socket, DDR, power supply and case problems are found by the rules engine, so they appear every time.
+
 ---
 
 ## 8. Deployment Guide (Supabase + Render + Vercel)
@@ -264,7 +294,7 @@ Deploy in this order, because each step needs a URL from the one before.
 
 ### Step 1: Supabase (database + auth)
 1. Create a project at [supabase.com](https://supabase.com).
-2. **SQL Editor** → run [`supabase/schema.sql`](supabase/schema.sql).
+2. **SQL Editor** → run [`supabase/schema.sql`](supabase/schema.sql), then run [`supabase/components.sql`](supabase/components.sql) (the parts dataset).
 3. **Project Settings → API** → copy the **Project URL** and the **anon public key**.
 4. *(For easy demos)* **Authentication → Providers → Email** → turn off **Confirm email** so new accounts can log in immediately.
 5. After Vercel is live, set **Authentication → URL Configuration → Site URL** to your Vercel URL.
@@ -276,6 +306,7 @@ Deploy in this order, because each step needs a URL from the one before.
 3. When prompted, set:
    - `GEMINI_API_KEY` = your key
    - `CLIENT_URL` = a temporary value such as `http://localhost:5173` (updated in Step 4)
+   - *(recommended)* `SUPABASE_URL` and `SUPABASE_ANON_KEY` = the same two values you use on Vercel, so the server reads the parts dataset from Supabase. Without them it uses the bundled copy.
 4. Deploy, then verify `https://<your-service>.onrender.com/api/health` returns `{"status":"ok"}`.
 
 > Render's free tier sleeps after inactivity, so the first request after idle can take 30-60 seconds. Open the health URL a minute before a live demo.
@@ -330,7 +361,8 @@ Deploy in this order, because each step needs a URL from the one before.
 
 ## 11. Known Limitations
 
-- Prices, wattage and performance numbers are AI estimates and may be inaccurate or out of date.
+- Dataset prices are approximate PHP reference prices for demo purposes and must be refreshed from store listings. Case and GPU clearances are approximate. FPS and bottleneck figures are AI estimates.
+- The dataset has 76 parts, so builds are limited to those parts. Parts outside it are accepted but marked as AI estimates.
 - AI output can occasionally be wrong. Always double-check compatibility on the manufacturer's site (e.g. PCPartPicker) before buying.
 - Guest builds live in one browser's `localStorage` and are lost if site data is cleared.
 

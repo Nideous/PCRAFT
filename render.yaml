@@ -24,4 +24,10 @@ services:
         value: gemini-4-hydrogen
       - key: FALLBACK_MODEL
         value: gemini-3.5-flash-lite
+      # Optional: lets the server read the parts dataset from Supabase.
+      # Use the same values as VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY on Vercel.
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
       # PORT is injected automatically by Render; do not set it.
