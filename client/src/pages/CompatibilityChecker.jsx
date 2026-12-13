@@ -176,7 +176,7 @@ export default function CompatibilityChecker({ initialParts }) {
         {cameFromBuild && (
           <p className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
             <CheckCircle2 size={14} />
-            Parts loaded from the Build Generator. Edit any field and re-run the check.
+            Parts loaded from the Build Assistant. Edit any field and re-run the check.
           </p>
         )}
 
