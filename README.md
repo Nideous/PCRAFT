@@ -1,10 +1,9 @@
 # PCraft AI: Intelligent PC Build Advisor & Compatibility Analyzer
 
 > Final project submission for **Applications Development and Emerging Technologies**
-> **Team:** `[Team / Member names]` · **Section:** `[Section]` · **Instructor:** `[Instructor name]`
-> **Live app:** `[https://your-app.vercel.app]` · **API:** `[https://your-server.onrender.com/api/health]`
+> **Team: Nideous Gonzaga, James Lucero · **Section: BSIT 3B · **Instructor:** Ms Nars
+> **Live app: https://pcraft-sable.vercel.app
 
----
 
 ## 1. Project Overview
 
