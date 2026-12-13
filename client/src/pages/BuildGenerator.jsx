@@ -192,7 +192,7 @@ export default function BuildGenerator({ user, isGuest, onSendToChecker }) {
             <Sparkles size={20} />
           </span>
           <div>
-            <h1 className="text-xl font-bold sm:text-2xl">AI Build Generator</h1>
+            <h1 className="text-xl font-bold sm:text-2xl">AI Build Assistant</h1>
             <p className="text-sm text-zinc-400">Tell us your budget and goals. We'll craft a compatible 7-part build.</p>
           </div>
         </div>
