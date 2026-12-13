@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Cpu, Sparkles, ShieldCheck, ArrowUpCircle, Bookmark, Menu, X, LogIn, LogOut, UserCircle } from "lucide-react";
 
 export const NAV_ITEMS = [
-  { id: "generator", label: "AI Build Assistant", short: "Assistant", icon: Sparkles },
+  { id: "generator", label: "AI Build Assistant", short: "Build a PC", icon: Sparkles },
   { id: "checker", label: "Compatibility & Bottleneck", short: "Compatibility", icon: ShieldCheck },
   { id: "upgrade", label: "Upgrade Advisor", short: "Upgrades", icon: ArrowUpCircle },
   { id: "saved", label: "Saved Builds", short: "Saved", icon: Bookmark },
