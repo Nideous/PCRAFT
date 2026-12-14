@@ -31,7 +31,7 @@ export default function Navbar({ activeView, onNavigate, user, isGuest, onLoginC
             <Cpu size={20} strokeWidth={2.5} />
           </span>
           <span className="font-mono text-lg font-bold tracking-tight">
-            PCraft<span className="text-emerald-400"> ML</span>
+            <span className="text-emerald-400">PCraft</span>
           </span>
         </button>
 
