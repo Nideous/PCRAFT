@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Cpu, Sparkles, ShieldCheck, ArrowUpCircle, Bookmark, Menu, X, LogIn, LogOut, UserCircle } from "lucide-react";
+import { Cpu, Sliders, ShieldCheck, ArrowUpCircle, Bookmark, Menu, X, LogIn, LogOut, UserCircle } from "lucide-react";
 
 export const NAV_ITEMS = [
-  { id: "generator", label: "AI Build Assistant", short: "Build a PC", icon: Sparkles },
+  { id: "generator", label: "Build Generator", short: "Build a PC", icon: Sliders },
   { id: "checker", label: "Compatibility & Bottleneck", short: "Compatibility", icon: ShieldCheck },
   { id: "upgrade", label: "Upgrade Advisor", short: "Upgrades", icon: ArrowUpCircle },
   { id: "saved", label: "Saved Builds", short: "Saved", icon: Bookmark },
@@ -25,13 +25,13 @@ export default function Navbar({ activeView, onNavigate, user, isGuest, onLoginC
         <button
           onClick={() => go("generator")}
           className="flex items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded-lg"
-          aria-label="PCraft AI home"
+          aria-label="PCraft home"
         >
           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-500 to-cyan-500 text-zinc-950 shadow-glow">
             <Cpu size={20} strokeWidth={2.5} />
           </span>
           <span className="font-mono text-lg font-bold tracking-tight">
-            PCraft<span className="text-emerald-400"> AI</span>
+            PCraft<span className="text-emerald-400"> ML</span>
           </span>
         </button>
 
