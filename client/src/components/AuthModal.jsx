@@ -103,7 +103,7 @@ export default function AuthModal({ open, onClose, onGuest, onAuthenticated }) {
           <span>
             <span className="block text-sm font-semibold text-cyan-300">Continue as Guest (Demo Mode)</span>
             <span className="block text-xs text-zinc-400">
-              Try every AI feature instantly. Builds are saved locally in this browser.
+              Try every build and diagnostic tool instantly. Builds are saved locally in this browser.
             </span>
           </span>
         </button>
@@ -173,7 +173,7 @@ export default function AuthModal({ open, onClose, onGuest, onAuthenticated }) {
         </form>
 
         <p className="mt-4 text-center text-xs text-zinc-400">
-          {mode === "login" ? "New to PCraft AI?" : "Already have an account?"}{" "}
+          {mode === "login" ? "New to PCraft?" : "Already have an account?"}{" "}
           <button
             type="button"
             onClick={() => switchMode(mode === "login" ? "register" : "login")}
