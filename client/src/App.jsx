@@ -18,10 +18,10 @@ function Welcome({ onLogin, onGuest }) {
         <Cpu size={34} strokeWidth={2.5} />
       </span>
       <h1 className="font-mono text-3xl font-bold tracking-tight sm:text-5xl">
-        PCraft<span className="text-emerald-400"> AI</span>
+        PCraft<span className="text-emerald-400"> ML</span>
       </h1>
       <p className="mx-auto mt-4 max-w-xl text-base text-zinc-400 sm:text-lg">
-        Intelligent PC build advisor and compatibility analyzer. Generate builds, catch bottlenecks, and plan upgrades.
+        Deterministic PC build advisor and compatibility analyzer. Generate builds, detect bottlenecks, and plan upgrades using classical machine learning.
       </p>
       <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
         <button onClick={onGuest} className="btn-primary px-6 py-3 text-base">
@@ -33,7 +33,7 @@ function Welcome({ onLogin, onGuest }) {
           Login / Register
         </button>
       </div>
-      <p className="mt-4 text-xs text-zinc-500">No signup needed to try every AI feature.</p>
+      <p className="mt-4 text-xs text-zinc-500">No signup needed to try every build and diagnostic tool.</p>
     </section>
   );
 }
@@ -172,7 +172,7 @@ export default function App() {
             {apiOnline === null ? "checking…" : apiOnline ? "online" : "offline"}
           </span>
           <span className="text-zinc-700">|</span>
-          PCraft AI
+          PCraft Classical ML Engine
         </span>
       </footer>
 
