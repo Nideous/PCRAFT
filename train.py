@@ -1,7 +1,4 @@
-"""
-PCraft Classical Machine Learning Training Pipeline (train.py)
-Replaces generative AI dependencies with deterministic classical scikit-learn models:
-1. GradientBoostingRegressor: Predicts expected market build valuation based on component specs.
+GradientBoostingRegressor: Predicts expected market build valuation based on component specs.
 2. IsolationForest: Detects hardware bottlenecks, imbalanced pairings, and statistical build anomalies.
 3. RandomForestClassifier (FSN Classification): Classifies components into Fast-moving (F),
    Slow-moving (S), and Non-moving (N) tiers based on value-to-price ratios and demand metrics.
@@ -261,8 +258,7 @@ def train_and_persist_models(artifact_dir: str = "artifacts"):
     print(f"1. Gradient Boosting Price Model -> R2: {price_r2:.4f} | MAE: PHP {price_mae:,.2f}")
     print(f"2. Isolation Forest Bottleneck Detector -> Fitted on {len(X_builds)} builds (contamination=0.10)")
     print(f"3. FSN Random Forest Classifier -> Accuracy: {fsn_acc * 100:.2f}%")
-    print("
-FSN Classification Report:")
+    print("FSN Classification Report:")
     print(classification_report(y_test_f, fsn_preds))
     print(f"Artifacts saved to ./{artifact_dir}/")
 
