@@ -1,8 +1,9 @@
-GradientBoostingRegressor: Predicts expected market build valuation based on component specs.
-2. IsolationForest: Detects hardware bottlenecks, imbalanced pairings, and statistical build anomalies.
-3. RandomForestClassifier (FSN Classification): Classifies components into Fast-moving (F),
-   Slow-moving (S), and Non-moving (N) tiers based on value-to-price ratios and demand metrics.
-"""
+# PCraft Classical Machine Learning Training Pipeline (train.py)
+# Replaces generative AI dependencies with deterministic classical scikit-learn models:
+# 1. GradientBoostingRegressor: Predicts expected market build valuation based on component specs.
+# 2. IsolationForest: Detects hardware bottlenecks, imbalanced pairings, and statistical build anomalies.
+# 3. RandomForestClassifier (FSN Classification): Classifies components into Fast-moving (F),
+#    Slow-moving (S), and Non-moving (N) tiers based on value-to-price ratios and demand metrics.
 
 import os
 import json
@@ -23,10 +24,6 @@ from sklearn.metrics import r2_score, mean_absolute_error, accuracy_score, class
 # 1. DETERMINISTIC FEATURE EXTRACTORS
 # ==========================================
 def extract_build_features(df: pd.DataFrame) -> np.ndarray:
-    """
-    Extracts deterministic numerical features from PC build configurations
-    for price regression and bottleneck anomaly detection.
-    """
     features = pd.DataFrame()
     features["cpu_score"] = df["cpu_benchmark_score"]
     features["gpu_score"] = df["gpu_benchmark_score"]
@@ -45,9 +42,6 @@ def extract_build_features(df: pd.DataFrame) -> np.ndarray:
 
 
 def extract_component_fsn_features(df: pd.DataFrame) -> np.ndarray:
-    """
-    Extracts deterministic features for FSN (Fast, Slow, Non-moving) inventory/value classification.
-    """
     features = pd.DataFrame()
     features["price_php"] = df["price_php"]
     features["benchmark_score"] = df["benchmark_score"]
@@ -62,11 +56,6 @@ def extract_component_fsn_features(df: pd.DataFrame) -> np.ndarray:
 # 2. SYNTHETIC & DATASET GENERATOR
 # ==========================================
 def generate_training_data(n_builds: int = 2500, n_components: int = 1200, random_state: int = 42):
-    """
-    Generates realistic, socket- and wattage-compatible PC builds alongside controlled
-    bottlenecked anomalies, plus component catalog records for FSN classification.
-    If local CSV datasets exist in ./data/, loads them instead.
-    """
     rng = np.random.default_rng(random_state)
 
     builds_csv = os.path.join("data", "pcraft_builds.csv")
@@ -92,7 +81,7 @@ def generate_training_data(n_builds: int = 2500, n_components: int = 1200, rando
     gpu_tdp_norm = np.clip((gpu_score_norm / 38000) * 280 + rng.normal(0, 15, n_normal), 75, 350)
     psu_watt_norm = np.ceil((cpu_tdp_norm + gpu_tdp_norm) * rng.uniform(1.35, 1.75, n_normal) / 50) * 50
 
-    # Bottlenecked / imbalanced builds (e.g. entry CPU + flagship GPU, or starved PSU/RAM)
+    # Bottlenecked / imbalanced builds
     cpu_score_anom = rng.uniform(5000, 12000, n_anom)
     gpu_score_anom = rng.uniform(26000, 42000, n_anom)
     ram_gb_anom = rng.choice([8, 16], size=n_anom, p=[0.7, 0.3])
@@ -111,7 +100,6 @@ def generate_training_data(n_builds: int = 2500, n_components: int = 1200, rando
     gpu_tdp = np.concatenate([gpu_tdp_norm, gpu_tdp_anom])
     psu_watt = np.concatenate([psu_watt_norm, psu_watt_anom])
 
-    # Deterministic market price formula (in PHP) + realistic retail variance
     base_price = (
         (cpu_score * 0.62)
         + (gpu_score * 0.95)
@@ -119,7 +107,7 @@ def generate_training_data(n_builds: int = 2500, n_components: int = 1200, rando
         + (ram_speed * 0.45)
         + (storage_gb * 3.2)
         + (psu_watt * 6.5)
-        + 4500  # Motherboard & case baseline
+        + 4500
     )
     market_price_php = base_price * rng.uniform(0.96, 1.04, n_builds)
 
@@ -138,17 +126,12 @@ def generate_training_data(n_builds: int = 2500, n_components: int = 1200, rando
     # --- Component Catalog Dataset for FSN Classification ---
     prices = rng.uniform(2500, 65000, n_components)
     age_months = rng.integers(1, 60, n_components)
-    # Value-to-price ratio driven by performance per peso and recency
     perf_multiplier = rng.uniform(0.45, 1.45, n_components)
     benchmarks = prices * perf_multiplier * np.exp(-0.012 * age_months)
     vtp_ratio = benchmarks / prices
     turnover = np.clip((vtp_ratio * 18) + rng.normal(0, 1.5, n_components), 0.1, 35.0)
     stock_days = np.clip(300 / (turnover + 0.5), 3, 365)
 
-    # Deterministic FSN Class assignment:
-    # F (Fast-moving): High value-to-price ratio & high turnover
-    # S (Slow-moving): Moderate value-to-price ratio or aging stock
-    # N (Non-moving): Poor value-to-price ratio / legacy overpriced parts
     fsn_class = np.where(
         (vtp_ratio >= 0.78) & (turnover >= 11.0),
         "F",
@@ -174,9 +157,7 @@ def train_and_persist_models(artifact_dir: str = "artifacts"):
     os.makedirs(artifact_dir, exist_ok=True)
     builds_df, parts_df = generate_training_data()
 
-    # ---------------------------------------------------------
-    # MODEL 1: Gradient Boosting Regressor (Market Price Model)
-    # ---------------------------------------------------------
+    # MODEL 1: Gradient Boosting Regressor
     X_builds = extract_build_features(builds_df)
     y_price = builds_df["market_price_php"].values
 
@@ -196,9 +177,7 @@ def train_and_persist_models(artifact_dir: str = "artifacts"):
     price_r2 = r2_score(y_test_p, price_preds)
     price_mae = mean_absolute_error(y_test_p, price_preds)
 
-    # ---------------------------------------------------------
-    # MODEL 2: Isolation Forest (Bottleneck & Anomaly Detector)
-    # ---------------------------------------------------------
+    # MODEL 2: Isolation Forest
     anomaly_scaler = StandardScaler()
     X_builds_scaled = anomaly_scaler.fit_transform(X_builds)
 
@@ -209,9 +188,7 @@ def train_and_persist_models(artifact_dir: str = "artifacts"):
     )
     iso_forest.fit(X_builds_scaled)
 
-    # ---------------------------------------------------------
-    # MODEL 3: Random Forest Classifier (FSN Part Classification)
-    # ---------------------------------------------------------
+    # MODEL 3: Random Forest Classifier (FSN)
     X_parts = extract_component_fsn_features(parts_df)
     y_fsn = parts_df["fsn_class"].values
 
@@ -228,9 +205,7 @@ def train_and_persist_models(artifact_dir: str = "artifacts"):
     fsn_preds = fsn_classifier.predict(X_test_f)
     fsn_acc = accuracy_score(y_test_f, fsn_preds)
 
-    # ---------------------------------------------------------
-    # PERSIST ARTIFACTS FOR DETERMINISTIC BACKEND INFERENCE
-    # ---------------------------------------------------------
+    # PERSIST ARTIFACTS
     joblib.dump(price_model, os.path.join(artifact_dir, "gradient_boosting_price.joblib"))
     joblib.dump(anomaly_scaler, os.path.join(artifact_dir, "isolation_forest_scaler.joblib"))
     joblib.dump(iso_forest, os.path.join(artifact_dir, "isolation_forest_bottleneck.joblib"))
