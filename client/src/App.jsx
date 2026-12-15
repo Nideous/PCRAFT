@@ -160,20 +160,42 @@ export default function App() {
         )}
       </main>
 
-      <footer className="border-t border-zinc-800 py-4 text-center text-xs text-zinc-500">
-        <span className="inline-flex items-center gap-2">
-          <Server size={12} />
-          API:{" "}
-          <span
-            className={
-              apiOnline === null ? "text-zinc-400" : apiOnline ? "text-emerald-400" : "text-red-400"
-            }
-          >
-            {apiOnline === null ? "checking…" : apiOnline ? "online" : "offline"}
-          </span>
-          <span className="text-zinc-700">|</span>
-          PCraft Classical ML Engine
-        </span>
+      <footer className="border-t border-zinc-800 px-4 py-6 text-center text-xs text-zinc-500">
+        <div className="mx-auto max-w-4xl">
+          <p className="mb-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+            Algorithmic & Dataset References
+          </p>
+          <ul className="space-y-1 text-[11px] leading-relaxed text-zinc-500">
+            <li>
+              Liu, F. T., Ting, K. M., & Zhou, Z. H. (2008). <em>Isolation Forest</em>. In 2008 Eighth IEEE International Conference on Data Mining (ICDM), pp. 413–422.
+            </li>
+            <li>
+              Breiman, L. (2001). <em>Random Forests</em>. Machine Learning, 45(1), 5–32. (FSN Component Classification).
+            </li>
+            <li>
+              Friedman, J. H. (2001). <em>Greedy Function Approximation: A Gradient Boosting Machine</em>. Annals of Statistics, 29(5), 1189–1232.
+            </li>
+            <li>
+              Dataset: Curated Philippine Retail PC Hardware Catalog (76 verified components in PHP) & Synthetic Build Benchmark Dataset (n = 2,500; 80/20 split).
+            </li>
+          </ul>
+
+          <div className="mt-4 border-t border-zinc-800/70 pt-3">
+            <span className="inline-flex items-center gap-2">
+              <Server size={12} />
+              API:{" "}
+              <span
+                className={
+                  apiOnline === null ? "text-zinc-400" : apiOnline ? "text-emerald-400" : "text-red-400"
+                }
+              >
+                {apiOnline === null ? "checking…" : apiOnline ? "online" : "offline"}
+              </span>
+              <span className="text-zinc-700">|</span>
+              PCraft Classical ML Engine
+            </span>
+          </div>
+        </div>
       </footer>
 
       <AuthModal
